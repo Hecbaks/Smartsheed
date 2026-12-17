@@ -93,8 +93,8 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
    <option value="melody">Einstimmige Melodie folgen</option>
   </select>
   <label class="filebtn" for="musicXmlFile">＋ MusicXML-Partitur importieren</label>
-  <input id="musicXmlFile" type="file" accept=".musicxml,.xml,application/vnd.recordare.musicxml+xml,application/xml,text/xml">
-  <div class="muted" id="musicXmlStatus">Optional: .musicxml oder unkomprimierte .xml-Datei laden.</div>
+  <input id="musicXmlFile" type="file" accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml,application/xml,text/xml">
+  <div class="muted" id="musicXmlStatus">Optional: .musicxml, .xml oder Audiveris-.mxl-Datei laden.</div>
   <label for="melodyInput">Melodie eingeben</label>
   <input id="melodyInput" type="text" inputmode="text" autocomplete="off" spellcheck="false" value="C4 D4 E4 F4 G4" aria-describedby="melodyHelp">
   <div class="row"><button id="loadMelodyBtn" type="button">Melodie prüfen</button><button id="resetMelodyBtn" type="button">Zurücksetzen</button></div>
@@ -112,10 +112,11 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
 </section>
 </main>
 <footer>
-SmartSheet 0.6 ist ein erster spielbarer Prototyp: PDF-Anzeige, Mikrofon-Klangerkennung, experimentelle Tonhöhenschätzung und klangabhängiges Scrollen. Der Melodiemodus importiert eine unkomprimierte MusicXML-Partitur, zeigt sie direkt an und führt einen Cursor in ihrer ersten Stimme Note für Note weiter; alternativ ist eine manuelle Tonfolge möglich. Es ist noch kein vollständiges „Score Following“: Die App liest keine Noten aus dem PDF, erkennt keine Akkorde und kennt keine exakte Taktposition. Mikrofonzugriff funktioniert nur über eine sichere HTTPS-Adresse (oder eine geeignete lokale Entwicklungsumgebung). Die PDF- und MusicXML-Verarbeitung erfolgt im Browser; die Dateien werden von diesem Prototyp nicht hochgeladen.
+SmartSheet 0.7 ist ein erster spielbarer Prototyp: PDF-Anzeige, Mikrofon-Klangerkennung, experimentelle Tonhöhenschätzung und klangabhängiges Scrollen. Der Melodiemodus importiert eine MusicXML-Partitur (.musicxml, .xml oder Audiveris-.mxl), zeigt sie direkt an und führt einen Cursor in ihrer ersten Stimme Note für Note weiter; alternativ ist eine manuelle Tonfolge möglich. Es ist noch kein vollständiges „Score Following“: Die App liest keine Noten aus dem PDF, erkennt keine Akkorde und kennt keine exakte Taktposition. Mikrofonzugriff funktioniert nur über eine sichere HTTPS-Adresse (oder eine geeignete lokale Entwicklungsumgebung). Die PDF- und MusicXML-Verarbeitung erfolgt im Browser; die Dateien werden von diesem Prototyp nicht hochgeladen.
 </footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@2.3.1/build/opensheetmusicdisplay.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -210,6 +211,22 @@ function parseMusicXml(text){
  if(!result.length)throw new Error('Die erste Stimme enthält keine Töne im Klavierbereich (A0–C8).');
  return {notes:result,voice};
 }
+async function readMusicXmlFile(file){
+ const isMxl=/\.mxl$/i.test(file.name)||/musicxml.*compressed/i.test(file.type);
+ if(!isMxl)return file.text();
+ if(!window.JSZip)throw new Error('Unterstützung für komprimierte MusicXML-Dateien konnte nicht geladen werden. Bitte Internetverbindung prüfen.');
+ const zip=await JSZip.loadAsync(await file.arrayBuffer());
+ let path='';
+ const container=zip.file('META-INF/container.xml');
+ if(container){
+  const xml=new DOMParser().parseFromString(await container.async('text'),'application/xml');
+  const root=xml.getElementsByTagName('rootfile')[0];path=root&&root.getAttribute('full-path')||'';
+ }
+ if(!path)path=Object.keys(zip.files).find(name=>/\.(musicxml|xml)$/i.test(name)&&!/^META-INF\//i.test(name)&&!zip.files[name].dir)||'';
+ const entry=path&&zip.file(path);
+ if(!entry)throw new Error('Die .mxl-Datei enthält keine lesbare MusicXML-Partitur.');
+ return entry.async('text');
+}
 function osmdNoteMidi(note){
  try{return parseMelody(note.Pitch.ToStringShort())[0].midi;}catch(_){return null;}
 }
@@ -271,7 +288,7 @@ $('musicXmlFile').addEventListener('change',async e=>{
  const file=e.target.files&&e.target.files[0];if(!file)return;
  $('musicXmlStatus').textContent=file.name+' · wird gelesen …';
  try{
-  const text=await file.text(),parsed=parseMusicXml(text);
+  const text=await readMusicXmlFile(file),parsed=parseMusicXml(text);
   await renderMusicXmlScore(text);
   setMelody(parsed.notes,file.name+' · Stimme '+parsed.voice);
   if(!moveCursorToMidi(parsed.notes[0].midi,false))throw new Error('Der Notencursor konnte nicht auf die erste Melodienote gesetzt werden.');
