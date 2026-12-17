@@ -50,7 +50,7 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
 <body>
 <header>
  <div><div class="brand">♪ <span>Smart</span>Sheet</div><div class="sub">Automatischer Noten-Scroller für Klavier & Keyboard</div></div>
- <span class="pill">MVP 0.7.1</span>
+ <span class="pill">MVP 0.7.2</span>
 </header>
 <main>
 <section class="panel">
@@ -343,11 +343,15 @@ async function start(){
  if(!pdfDoc){$('soundState').textContent='Bitte zuerst eine PDF mit deinen Noten laden.';return;}
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('soundState').textContent='Dieser Browser bietet keinen Mikrofonzugriff. Öffne SmartSheet über HTTPS in Safari.';return;}
  try{
-  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true},video:false});
   audioCtx=new (window.AudioContext||window.webkitAudioContext)();
   if(audioCtx.state==='suspended')await audioCtx.resume();
   const source=audioCtx.createMediaStreamSource(stream);
-  analyser=audioCtx.createAnalyser();analyser.fftSize=4096;analyser.smoothingTimeConstant=0.15;source.connect(analyser);
+  const preamp=audioCtx.createGain();
+  preamp.gain.value=6.0; // Verstärkt das Mikrofonsignal um das 6-fache
+  analyser=audioCtx.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0.15;
+  source.connect(preamp);
+  preamp.connect(analyser);
   isLive=true;scrollPaused=false;soundOn=false;silenceStartedAt=0;lastFrame=performance.now();
   $('dot').classList.add('live');$('micStatus').textContent='Mikrofon aktiv · höre zu';
   $('startBtn').disabled=true;$('stopBtn').disabled=false;$('pauseBtn').disabled=false;$('pauseBtn').textContent='Ⅱ Scrollpause';
@@ -375,13 +379,14 @@ function loop(t){
  let sum=0;for(let i=0;i<buf.length;i++)sum+=buf[i]*buf[i];
  const rms=Math.sqrt(sum/buf.length);
 
- // Pegelanzeige
- const level=Math.min(100,rms*5000);
- $('level').style.width=level+'%';
+// Noch deutlichere Balken-Anzeige
+const level=Math.min(100,rms*15000);
+$('level').style.width=level+'%';
 
- // Empfindlichkeit & Grundschwelle
- const threshold=0.010-(Number($('sensitivity').value)/100)*0.0095;
- const isSound=rms>threshold;
+// Feinere Schwelle für leise Raumaufnahmen (0.0005 bis 0.015)
+const sens=Number($('sensitivity').value)/100;
+const threshold=0.015 * Math.pow(1 - sens, 2) + 0.0003;
+const isSound=rms>threshold;
 
  // NEU: Anschlag-Erkennung (plötzlicher Lautstärkeanstieg gegenüber dem letzten Frame)
  const isOnset = isSound && (rms > prevRms * 1.45) && (now - lastOnsetAt > 140);
