@@ -54,7 +54,7 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
 <body>
 <header>
  <div><div class="brand">♪ <span>Smart</span>Sheet</div><div class="sub">Automatischer Noten-Scroller für Klavier & Keyboard</div></div>
- <span class="pill">MVP 0.7.5.3</span>
+ <span class="pill">MVP 0.8.</span>
 </header>
 <main>
 <section class="panel">
@@ -545,6 +545,22 @@ function refreshMarkers(){
   : 'Tippe auf eine Notenzeile im PDF, um einen Marker zu setzen.';
 }
 
+ let smoothScrollAnim = 0;
+function smoothScrollTo(targetY, duration = 450){
+ if(smoothScrollAnim) cancelAnimationFrame(smoothScrollAnim);
+ const startY = viewer.scrollTop;
+ const diff = Math.max(0, targetY) - startY;
+ const startTime = performance.now();
+
+ function step(now){
+  const t = Math.min(1, (now - startTime) / duration);
+  const ease = 1 - Math.pow(1 - t, 3); // Sanftes Abbremsen am Ziel (Ease-Out)
+  viewer.scrollTop = startY + diff * ease;
+  if(t < 1) smoothScrollAnim = requestAnimationFrame(step);
+  else smoothScrollAnim = 0;
+ }
+ smoothScrollAnim = requestAnimationFrame(step);
+}
 function jumpToNextMarker(){
  onsetsInLine = 0;
  if(!lineMarkers.length){
@@ -554,7 +570,7 @@ function jumpToNextMarker(){
  activeMarkerIdx=(activeMarkerIdx+1)%lineMarkers.length;
  const m=lineMarkers[activeMarkerIdx];
  const targetY=m.wrap.offsetTop+(m.relY*m.wrap.offsetHeight)-50;
- viewer.scrollTop = Math.max(0, targetY);
+ smoothScrollTo(targetY, 450);
  refreshMarkers();
 }
 
