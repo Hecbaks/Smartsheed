@@ -193,7 +193,7 @@ function loop(t){
  const rms=Math.sqrt(sum/buf.length),level=Math.min(100,rms*500);
  $('level').style.width=level+'%';
  // Hysterese + kurze Haltezeit verhindert Flackern zwischen einzelnen Klaviertönen.
- const threshold=Number($('sensitivity').value)/1000;
+ const threshold=0.010-(Number($('sensitivity').value)/100)*0.0095;
  const isSound=rms>threshold;
  if(isSound){silenceStartedAt=0;if(!soundOn){soundOn=true;soundStartedAt=now;}}
  else if(soundOn){if(!silenceStartedAt)silenceStartedAt=now;if(now-silenceStartedAt>650)soundOn=false;}
