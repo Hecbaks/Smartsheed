@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10182a">
+<title>SmartSheet – Klavier & Keyboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151e31;--panel2:#202d46;--text:#f4f6fb;--muted:#aab5c8;--accent:#9aa8ff;--green:#57d6a0;--line:#2c3953;--warn:#ffd27a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{padding:15px 19px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:#10182a;position:sticky;top:0;z-index:5}
+.brand{font-size:21px;font-weight:800}.brand span{color:var(--accent)}.sub{font-size:12px;color:var(--muted);margin-top:3px}
+main{max-width:1100px;margin:auto;padding:16px;display:grid;grid-template-columns:310px minmax(0,1fr);gap:15px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:15px;align-self:start}
+h2{font-size:15px;margin:0 0 12px}.muted{color:var(--muted);font-size:13px;line-height:1.45}
+button,.filebtn{border:0;border-radius:12px;padding:12px 13px;font-weight:700;font-size:14px;cursor:pointer;background:var(--panel2);color:var(--text);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.primary{background:var(--accent);color:#10162b}button.good{background:#1c624c;color:#fff}button:disabled{opacity:.42;cursor:not-allowed}
+.filebtn{width:100%;margin:7px 0 10px;background:#293957}input[type=file]{display:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+.status{display:flex;align-items:center;gap:8px;margin:12px 0;padding:10px 11px;background:#10182a;border-radius:12px;font-size:13px;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:#73809a;flex:none}.dot.live{background:var(--green);box-shadow:0 0 0 4px #57d6a022}
+label{display:block;color:var(--muted);font-size:12px;margin:15px 0 6px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.meter{height:8px;background:#0d1424;border-radius:10px;overflow:hidden;margin:10px 0 5px}.meter>div{height:100%;width:0;background:var(--green);transition:width .08s}
+.pitchbox{margin-top:12px;padding:12px;border-radius:14px;background:#10182a;border:1px solid var(--line)}
+.pitchlabel{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.pitchvalue{font-size:30px;font-weight:800;margin:3px 0;color:#fff;min-height:36px}
+.pitchmeta{font-size:12px;color:var(--muted)}
+.history{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;min-height:25px}
+.history span{padding:4px 7px;border-radius:7px;background:#26344f;font-size:11px;color:#dbe2ff}
+.followbox{margin-top:12px;padding:12px;border-radius:14px;background:#10182a;border:1px solid var(--line)}
+.followbox select,.followbox input[type=text]{width:100%;border:1px solid var(--line);border-radius:9px;background:#0d1424;color:var(--text);padding:9px 10px;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.followbox input[type=text]{margin-top:7px}.followbox .row{margin-top:8px}.followbox .row button{font-size:12px;padding:9px}
+.expected{font-size:22px;font-weight:800;min-height:27px;margin:4px 0}.match{color:var(--green)}.mismatch{color:#ffd27a}
+.viewer{height:calc(100vh - 112px);min-height:540px;overflow:auto;background:#202a3d;border:1px solid var(--line);border-radius:18px;padding:13px;scroll-behavior:auto;overscroll-behavior:contain}
+#pages{display:flex;flex-direction:column;align-items:center;gap:14px}
+canvas{display:block;max-width:100%;height:auto;background:white;box-shadow:0 8px 25px #0005}
+.empty{min-height:55vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px;color:var(--muted)}
+.pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#26344f;color:#cbd5ff;font-size:11px;font-weight:700}
+.note{font-size:11px;color:var(--muted);margin-top:12px;line-height:1.5}
+#soundState{font-size:12px;line-height:1.4;margin-top:9px;min-height:32px}
+.progress{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin-top:9px}
+.warning{padding:10px;border-radius:10px;background:#493a1e;color:#ffe1a6;font-size:11px;line-height:1.45;margin-top:12px}
+footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:780px){main{grid-template-columns:1fr;padding:10px}.panel{order:1}.viewer{order:2;height:60vh;min-height:360px}.empty{min-height:40vh}header{padding:13px 15px}}
+</style>
+</head>
+<body>
+<header>
+ <div><div class="brand">♪ <span>Smart</span>Sheet</div><div class="sub">Automatischer Noten-Scroller für Klavier & Keyboard</div></div>
+ <span class="pill">MVP 0.4</span>
+</header>
+<main>
+<section class="panel">
+ <h2>1 · Noten laden</h2>
+ <label class="filebtn" for="pdfFile">＋ PDF aus „Dateien“ auswählen</label>
+ <input id="pdfFile" type="file" accept="application/pdf,.pdf">
+ <div id="fileName" class="muted">Noch kein Notenblatt geladen.</div>
+ <div class="progress"><span id="pageCount">Keine PDF</span><span id="scrollPosition">Seite 0</span></div>
+
+ <h2 style="margin-top:20px">2 · Spielen & scrollen</h2>
+ <div class="status"><span id="dot" class="dot"></span><span id="micStatus">Mikrofon nicht aktiv</span></div>
+ <div class="row">
+  <button id="startBtn" class="primary">▶ Start</button>
+  <button id="stopBtn" disabled>■ Stopp</button>
+ </div>
+ <div class="row" style="margin-top:8px">
+  <button id="pauseBtn" disabled>Ⅱ Scrollpause</button>
+  <button id="topBtn">↑ Zum Anfang</button>
+ </div>
+ <label for="speed">Scrolltempo: <b id="speedVal">24</b> px/s</label>
+ <input id="speed" type="range" min="5" max="90" value="24">
+ <label for="sensitivity">Klangempfindlichkeit: <b id="sensVal">30</b>%</label>
+ <input id="sensitivity" type="range" min="5" max="90" value="30">
+ <div class="meter"><div id="level"></div></div>
+ <div id="audioDebug" class="muted" style="font-size:11px;margin-top:8px">Messwerte erscheinen nach Start.</div>
+ <div id="soundState" class="muted">PDF laden und auf Start tippen.</div>
+
+ <div class="pitchbox">
+  <div class="pitchlabel">Erkannte Tonhöhe (experimentell)</div>
+  <div class="pitchvalue" id="pitchValue">—</div>
+  <div class="pitchmeta" id="pitchMeta">Wird beim Spielen angezeigt</div>
+  <div class="pitchlabel" style="margin-top:12px">Letzte Töne</div>
+  <div class="history" id="pitchHistory"><span>Noch keine</span></div>
+ </div>
+ <div class="followbox">
+  <div class="pitchlabel">Score-Following-MVP</div>
+  <label for="followMode">Modus</label>
+  <select id="followMode">
+   <option value="sound">Klanggesteuertes Scrollen (bisher)</option>
+   <option value="melody">Einstimmige Melodie folgen</option>
+  </select>
+  <label for="melodyInput">Melodie eingeben</label>
+  <input id="melodyInput" type="text" inputmode="text" autocomplete="off" spellcheck="false" value="C4 D4 E4 F4 G4" aria-describedby="melodyHelp">
+  <div class="row"><button id="loadMelodyBtn" type="button">Melodie prüfen</button><button id="resetMelodyBtn" type="button">Zurücksetzen</button></div>
+  <div class="expected" id="expectedNote">Noch keine Melodie</div>
+  <div class="pitchmeta" id="followStatus">Tonfolge z. B. als C4 D4 E4 eingeben.</div>
+  <div class="note" id="melodyHelp">Akzeptiert: C4, F♯3 oder Bb4; Leerzeichen oder Kommas trennen die Töne. Jeder passend gehaltene Einzelton bewegt die Anzeige einen kleinen Schritt weiter.</div>
+ </div>
+ <div class="warning"><b>Bitte beachten:</b> Im Klangmodus reagiert das Scrollen auf den Klang deines Instruments und hält bei längerer Stille an. Im Melodiemodus prüft SmartSheet nur eine manuell eingegebene, einstimmige Tonfolge. Die App liest keine Noten aus dem PDF und erkennt weder Akkorde noch eine exakte Taktposition.</div>
+ <div class="note">Tipp: Stelle das iPad so auf, dass das Mikrofon dein Klavier gut hört. Bei sehr leisen Tönen die Empfindlichkeit erhöhen (Regler nach links); bei Raumgeräuschen verringern (Regler nach rechts).</div>
+</section>
+<section class="viewer" id="viewer">
+ <div id="empty" class="empty"><div><div style="font-size:44px;margin-bottom:12px">♫</div><b>Deine Noten erscheinen hier</b><p class="muted">Wähle links eine PDF-Datei aus deiner Dateien-App.</p></div></div>
+ <div id="pages"></div>
+</section>
+</main>
+<footer>
+SmartSheet 0.4 ist ein erster spielbarer Prototyp: PDF-Anzeige, Mikrofon-Klangerkennung, experimentelle Tonhöhenschätzung und klangabhängiges Scrollen. Der zusätzliche Melodiemodus gleicht eine manuell eingegebene, einstimmige Tonfolge Note für Note ab und bewegt die Anzeige pro bestätigtem Ton weiter. Es ist noch kein vollständiges „Score Following“: Die App liest keine Noten aus dem PDF, erkennt keine Akkorde und kennt keine exakte Taktposition. Mikrofonzugriff funktioniert nur über eine sichere HTTPS-Adresse (oder eine geeignete lokale Entwicklungsumgebung). Die PDF-Verarbeitung erfolgt im Browser; die Datei wird von diesem Prototyp nicht hochgeladen.
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const pdfInput=$('pdfFile'), pages=$('pages'), viewer=$('viewer');
+let audioCtx=null, analyser=null, stream=null, raf=0, lastFrame=0, isLive=false, pdfDoc=null;
+let scrollPaused=false, soundOn=false, soundStartedAt=0, silenceStartedAt=0;
+let lastNoteName='',lastNoteAt=0,noteHistory=[];
+let melody=[],melodyIndex=0,lastCandidateMidi=null,candidateSince=0,lastAcceptedAt=0,melodyArmed=true;
+if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+$('speed').addEventListener('input',e=>$('speedVal').textContent=e.target.value);
+$('sensitivity').addEventListener('input',e=>$('sensVal').textContent=e.target.value);
+
+pdfInput.addEventListener('change',async e=>{
+ const file=e.target.files && e.target.files[0]; if(!file)return;
+ $('fileName').textContent=file.name+' · wird geladen …';
+ if(!window.pdfjsLib){$('fileName').textContent='PDF-Anzeige konnte nicht geladen werden. Internetverbindung prüfen.';return;}
+ try{
+  if(pdfDoc){await pdfDoc.destroy();pdfDoc=null;}
+  const bytes=await file.arrayBuffer();
+  pdfDoc=await pdfjsLib.getDocument({data:bytes}).promise;
+  pages.innerHTML='';$('empty').style.display='none';
+  const maxW=Math.max(280,Math.min(viewer.clientWidth-30,1050));
+  for(let n=1;n<=pdfDoc.numPages;n++){
+   const page=await pdfDoc.getPage(n);
+   const base=page.getViewport({scale:1});
+   const scale=maxW/base.width;
+   const viewport=page.getViewport({scale});
+   const canvas=document.createElement('canvas');
+   const dpr=Math.min(window.devicePixelRatio||1,2);
+   canvas.width=Math.floor(viewport.width*dpr);canvas.height=Math.floor(viewport.height*dpr);
+   canvas.style.width=viewport.width+'px';canvas.style.height=viewport.height+'px';
+   canvas.setAttribute('aria-label','Notenseite '+n);
+   pages.appendChild(canvas);
+   await page.render({canvasContext:canvas.getContext('2d'),viewport,transform:dpr===1?null:[dpr,0,0,dpr,0,0]}).promise;
+  }
+  $('fileName').textContent=file.name;
+  $('pageCount').textContent=pdfDoc.numPages+' Seite(n)';
+  $('scrollPosition').textContent='Seite 1';
+  viewer.scrollTop=0;
+  $('soundState').textContent='PDF bereit. Tippe auf Start und erlaube den Mikrofonzugriff.';
+ }catch(err){$('fileName').textContent='PDF konnte nicht geöffnet werden: '+err.message;}
+});
+
+function noteFromFrequency(freq){
+ const midi=Math.round(69+12*Math.log2(freq/440));
+ const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+ const note=names[((midi%12)+12)%12]+(Math.floor(midi/12)-1);
+ const exact=440*Math.pow(2,(midi-69)/12);
+ return {note,midi,cents:Math.round(1200*Math.log2(freq/exact))};
+}
+function parseMelody(text){
+ const tokens=text.trim().split(/[\s,;]+/).filter(Boolean);
+ if(!tokens.length)throw new Error('Bitte mindestens einen Ton eingeben.');
+ if(tokens.length>128)throw new Error('Für diesen Test sind höchstens 128 Töne erlaubt.');
+ return tokens.map((token,index)=>{
+  const match=token.match(/^([A-Ga-g])([#♯b♭]?)(-?\d)$/);
+  if(!match)throw new Error('„'+token+'“ an Position '+(index+1)+' ist kein Ton wie C4 oder F♯3.');
+  const base={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[match[1].toUpperCase()];
+  const accidental=match[2]==='#'||match[2]==='♯'?1:match[2]==='b'||match[2]==='♭'?-1:0;
+  const octave=Number(match[3]);
+  const midi=(octave+1)*12+base+accidental;
+  if(midi<21||midi>108)throw new Error('„'+token+'“ liegt außerhalb des Klavierbereichs (A0–C8).');
+  return {midi,label:noteLabel(midi)};
+ });
+}
+function noteLabel(midi){
+ const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+ return names[((midi%12)+12)%12]+(Math.floor(midi/12)-1);
+}
+function isMelodyMode(){return $('followMode').value==='melody';}
+function renderFollowStatus(message,kind){
+ const expected=melody[melodyIndex];
+ $('expectedNote').textContent=expected?'Erwartet: '+expected.label:'✓ Melodie fertig';
+ $('expectedNote').className='expected '+(kind||'');
+ $('followStatus').textContent=message;
+}
+function loadMelody(){
+ try{
+  melody=parseMelody($('melodyInput').value);melodyIndex=0;lastCandidateMidi=null;candidateSince=0;lastAcceptedAt=0;melodyArmed=true;
+  renderFollowStatus('Bereit: Ton 1 von '+melody.length+'. Starte danach das Mikrofon.','');
+ }catch(err){
+  melody=[];melodyIndex=0;$('expectedNote').textContent='Melodie prüfen';$('expectedNote').className='expected mismatch';$('followStatus').textContent=err.message;
+ }
+}
+function resetMelody(){
+ if(!melody.length){loadMelody();return;}
+ melodyIndex=0;lastCandidateMidi=null;candidateSince=0;lastAcceptedAt=0;melodyArmed=true;
+ renderFollowStatus('Zurück auf Ton 1 von '+melody.length+'.','');
+}
+function observeMelodyNote(note,now){
+ if(!melody.length){renderFollowStatus('Bitte zuerst die Melodie prüfen.','mismatch');return false;}
+ const expected=melody[melodyIndex];
+ if(!expected){renderFollowStatus('Melodie vollständig erkannt. Du kannst zurücksetzen oder eine neue laden.','match');return false;}
+ if(!melodyArmed){
+  renderFollowStatus('✓ '+note.note+' passt · Ton kurz loslassen, dann folgt '+expected.label+'.','match');
+  return false;
+ }
+ if(note.midi!==lastCandidateMidi){lastCandidateMidi=note.midi;candidateSince=now;}
+ if(note.midi!==expected.midi){
+  renderFollowStatus('Gehört: '+note.note+' · erwartet: '+expected.label+' (Ton '+(melodyIndex+1)+' von '+melody.length+').','mismatch');
+  return false;
+ }
+ if(now-candidateSince<180||now-lastAcceptedAt<280){
+  renderFollowStatus('Gehört: '+note.note+' · halte den passenden Ton kurz …','');
+  return false;
+ }
+ melodyIndex++;lastAcceptedAt=now;lastCandidateMidi=null;candidateSince=0;melodyArmed=false;
+ const next=melody[melodyIndex];
+ renderFollowStatus(next?'✓ '+note.note+' passt · als Nächstes: '+next.label+' (Ton '+(melodyIndex+1)+' von '+melody.length+').':'✓ '+note.note+' passt · Melodie vollständig erkannt.','match');
+ return true;
+}
+// Autokorrelation ist für einen einzelnen dominanten Ton brauchbar; Akkorde bleiben mehrdeutig.
+function detectPitch(buf,sr){
+ const n=buf.length;let rms=0;
+ for(let i=0;i<n;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/n);
+ if(rms<0.009)return null;
+ let bestLag=-1,bestCorr=0;
+ const minLag=Math.floor(sr/1000),maxLag=Math.min(Math.floor(sr/70),Math.floor(n/2));
+ for(let lag=minLag;lag<=maxLag;lag++){
+  let corr=0,e1=0,e2=0;
+  for(let i=0;i<n-lag;i++){const a=buf[i],b=buf[i+lag];corr+=a*b;e1+=a*a;e2+=b*b;}
+  const score=corr/Math.sqrt((e1*e2)||1);
+  if(score>bestCorr){bestCorr=score;bestLag=lag;}
+ }
+ if(bestLag<0||bestCorr<0.72)return null;
+ const freq=sr/bestLag;
+ if(freq<65||freq>1250)return null;
+ return {freq,confidence:bestCorr};
+}
+async function start(){
+ if(!pdfDoc){$('soundState').textContent='Bitte zuerst eine PDF mit deinen Noten laden.';return;}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('soundState').textContent='Dieser Browser bietet keinen Mikrofonzugriff. Öffne SmartSheet über HTTPS in Safari.';return;}
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended')await audioCtx.resume();
+  const source=audioCtx.createMediaStreamSource(stream);
+  analyser=audioCtx.createAnalyser();analyser.fftSize=4096;analyser.smoothingTimeConstant=0.15;source.connect(analyser);
+  isLive=true;scrollPaused=false;soundOn=false;silenceStartedAt=0;lastFrame=performance.now();
+  $('dot').classList.add('live');$('micStatus').textContent='Mikrofon aktiv · höre zu';
+  $('startBtn').disabled=true;$('stopBtn').disabled=false;$('pauseBtn').disabled=false;$('pauseBtn').textContent='Ⅱ Scrollpause';
+  if(isMelodyMode()&&!melody.length)loadMelody();
+  $('soundState').textContent=isMelodyMode()?'Bereit. Spiele die erwartete Melodie Note für Note.':'Bereit. Spiele los – bei hörbarem Klang scrollt die Partitur.';
+  raf=requestAnimationFrame(loop);
+ }catch(err){
+  $('micStatus').textContent='Mikrofon nicht verfügbar';
+  $('soundState').textContent='Mikrofonzugriff abgelehnt oder nicht möglich ('+err.name+'). Bitte in den Safari-Einstellungen erlauben und HTTPS verwenden.';
+ }
+}
+function stop(){
+ isLive=false;if(raf)cancelAnimationFrame(raf);raf=0;
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ if(audioCtx)audioCtx.close();
+ stream=null;audioCtx=null;analyser=null;
+ $('dot').classList.remove('live');$('micStatus').textContent='Mikrofon nicht aktiv';
+ $('startBtn').disabled=false;$('stopBtn').disabled=true;$('pauseBtn').disabled=true;
+ $('level').style.width='0%';
+}
+function loop(t){
+ if(!isLive||!analyser)return;
+ const now=t||performance.now(),dt=Math.min(.06,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
+ const buf=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(buf);
+ let sum=0;for(let i=0;i<buf.length;i++)sum+=buf[i]*buf[i];
+ const rms=Math.sqrt(sum/buf.length);
+
+// Verstärkte Anzeige des Mikrofonpegels
+const level=Math.min(100,rms*5000);
+$('level').style.width=level+'%';
+
+// Klangschwelle
+const threshold=0.010-(Number($('sensitivity').value)/100)*0.0095;
+const isSound=rms>threshold;
+
+// Diagnosewerte
+$('audioDebug').textContent=
+  'Mikrofonpegel: '+rms.toFixed(5)+
+  ' | Schwelle: '+threshold.toFixed(5)+
+  ' | '+(isSound?'KLANG ERKANNT':'KEIN KLANG');
+ if(isSound){silenceStartedAt=0;if(!soundOn){soundOn=true;soundStartedAt=now;}}
+ else if(soundOn){if(!silenceStartedAt)silenceStartedAt=now;if(now-silenceStartedAt>650)soundOn=false;}
+ if(!isSound)melodyArmed=true;
+ if(soundOn){
+  const pitch=detectPitch(buf,audioCtx.sampleRate);
+  if(pitch){
+   const note=noteFromFrequency(pitch.freq);
+   $('pitchValue').textContent=note.note;
+   $('pitchMeta').textContent=pitch.freq.toFixed(1)+' Hz · '+Math.round(pitch.confidence*100)+'% Sicherheit · '+(note.cents>=0?'+':'')+note.cents+' Cent';
+   if(note.note!==lastNoteName&&now-lastNoteAt>140){
+    lastNoteName=note.note;lastNoteAt=now;noteHistory.unshift(note.note);noteHistory=noteHistory.slice(0,12);
+    $('pitchHistory').innerHTML=noteHistory.map(x=>'<span>'+x+'</span>').join('');
+   }
+   if(!scrollPaused&&isMelodyMode()&&observeMelodyNote(note,now)){
+    // Der MVP kennt keine Taktgeometrie im PDF. Ein bestätigter Einzelton löst daher
+    // nur einen kleinen, nachvollziehbaren Schritt aus statt eines Dauerscrollens.
+    viewer.scrollTop+=Math.max(70,viewer.clientHeight*.18);
+   }
+  }
+  if(isMelodyMode()){
+   $('soundState').textContent=scrollPaused?'Ton erkannt · Scrollen pausiert.':'🎵 Ton erkannt · Folge der Melodie.';
+  }else $('soundState').textContent=scrollPaused?'Klang erkannt · Scrollen pausiert.':'🎵 Klang erkannt · Noten scrollen.';
+  if(!scrollPaused&&!isMelodyMode())viewer.scrollTop+=Number($('speed').value)*dt;
+ }else{
+  $('soundState').textContent='Warte auf Musik … Bei Stille hält das Scrollen an.';
+ }
+ updatePageLabel();
+ raf=requestAnimationFrame(loop);
+}
+function updatePageLabel(){
+ const canvases=pages.querySelectorAll('canvas');if(!canvases.length)return;
+ const y=viewer.scrollTop+viewer.clientHeight*.35;let pageNo=1;
+ canvases.forEach((c,i)=>{if(c.offsetTop-pages.offsetTop<=y)pageNo=i+1;});
+ $('scrollPosition').textContent='Seite '+pageNo+' / '+canvases.length;
+}
+$('startBtn').addEventListener('click',start);
+$('stopBtn').addEventListener('click',stop);
+$('pauseBtn').addEventListener('click',()=>{
+ scrollPaused=!scrollPaused;
+ $('pauseBtn').textContent=scrollPaused?'▶ Weiter scrollen':'Ⅱ Scrollpause';
+});
+$('loadMelodyBtn').addEventListener('click',loadMelody);
+$('resetMelodyBtn').addEventListener('click',resetMelody);
+$('followMode').addEventListener('change',()=>{
+ if(isMelodyMode()&&!melody.length)loadMelody();
+ if(!isMelodyMode())$('followStatus').textContent='Klanggesteuertes Scrollen ist aktiv; die Melodie bleibt für später gespeichert.';
+});
+$('melodyInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();loadMelody();}});
+$('topBtn').addEventListener('click',()=>{viewer.scrollTop=0;updatePageLabel();});
+viewer.addEventListener('scroll',updatePageLabel,{passive:true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&isLive)stop();});
+window.addEventListener('resize',()=>{if(pdfDoc)$('soundState').textContent='Für eine optimale Darstellung PDF nach einer Größenänderung erneut laden.';});
+</script>
+</body>
+</html>
