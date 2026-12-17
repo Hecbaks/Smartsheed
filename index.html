@@ -41,6 +41,7 @@ canvas{display:block;max-width:100%;height:auto;background:white;box-shadow:0 8p
 .marker-line{position:absolute;left:0;right:0;height:2px;background:rgba(154,168,255,0.7);pointer-events:none;transform:translateY(-50%)}
 .marker-badge{position:absolute;left:8px;top:-12px;background:#9aa8ff;color:#10162b;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px;cursor:pointer;pointer-events:auto;box-shadow:0 2px 6px #0006}
 .marker-badge.active{background:#57d6a0}
+.hide-markers .marker-line{display:none}
 .empty{min-height:55vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px;color:var(--muted)}
 .pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#26344f;color:#cbd5ff;font-size:11px;font-weight:700}
 .note{font-size:11px;color:var(--muted);margin-top:12px;line-height:1.5}
@@ -381,7 +382,7 @@ async function start(){
   filter.Q.value=0.7;
 
   const preamp=audioCtx.createGain();
-  preamp.gain.value=10.0;
+  preamp.gain.value=22.0;
 
   analyser=audioCtx.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0.1;
   source.connect(filter);
@@ -389,6 +390,7 @@ async function start(){
   preamp.connect(analyser);
   isLive=true;scrollPaused=false;soundOn=false;silenceStartedAt=0;lastFrame=performance.now();
   $('dot').classList.add('live');$('micStatus').textContent='Mikrofon aktiv · höre zu';
+  pages.classList.add('hide-markers');
   $('startBtn').disabled=true;$('stopBtn').disabled=false;$('pauseBtn').disabled=false;$('pauseBtn').textContent='Ⅱ Scrollpause';
   if(isMelodyMode()&&!melody.length)loadMelody();
   $('soundState').textContent=isMelodyMode()?'Bereit. Spiele die erwartete Melodie Note für Note.':'Bereit. Spiele los – bei hörbarem Klang scrollt die Partitur.';
@@ -404,6 +406,7 @@ function stop(){
  if(audioCtx)audioCtx.close();
  stream=null;audioCtx=null;analyser=null;
  $('dot').classList.remove('live');$('micStatus').textContent='Mikrofon nicht aktiv';
+ pages.classList.remove('hide-markers');
  $('startBtn').disabled=false;$('stopBtn').disabled=true;$('pauseBtn').disabled=true;
  $('level').style.width='0%';
 }
@@ -421,11 +424,11 @@ function loop(t){
 
 // Empfindlichkeit: Regler rechts (90%) = extrem empfindlich (0.0004), links (10%) = unempfindlich (0.012)
  const sens = Number($('sensitivity').value) / 100;
- const threshold = 0.012 * Math.pow(1 - sens, 2.5) + 0.0003;
+ const threshold = 0.008 * Math.pow(1 - sens, 2.5) + 0.0001;
  const isSound = rms > threshold;
 
  // Anschlag: reagiert schon auf 12% Lautstärkeanstieg oder Neubeginn nach Stille
- const isOnset = isSound && (rms > slowRms * 1.15 + 0.0008) && (now - lastOnsetAt > 200);
+ const isOnset = isSound && (rms > slowRms * 1.08 + 0.00015) && (now - lastOnsetAt > 190);
  if(isOnset){
   lastOnsetAt = now;
   scrollVelocity = Number($('speed').value) * 2.2;
