@@ -123,6 +123,7 @@ const $=id=>document.getElementById(id);
 const pdfInput=$('pdfFile'), pages=$('pages'), viewer=$('viewer'), musicScore=$('musicScore');
 let audioCtx=null, analyser=null, stream=null, raf=0, lastFrame=0, isLive=false, pdfDoc=null;
 let scrollPaused=false, soundOn=false, soundStartedAt=0, silenceStartedAt=0;
+let prevRms=0, lastOnsetAt=0, scrollVelocity=0;
 let lastNoteName='',lastNoteAt=0,noteHistory=[];
 let melody=[],melodyIndex=0,lastCandidateMidi=null,candidateSince=0,lastAcceptedAt=0,melodyArmed=true,melodySource='';
 let osmd=null,scoreCursorReady=false;
@@ -374,28 +375,40 @@ function loop(t){
  let sum=0;for(let i=0;i<buf.length;i++)sum+=buf[i]*buf[i];
  const rms=Math.sqrt(sum/buf.length);
 
-// Verstärkte Anzeige des Mikrofonpegels
-const level=Math.min(100,rms*5000);
-$('level').style.width=level+'%';
+ // Pegelanzeige
+ const level=Math.min(100,rms*5000);
+ $('level').style.width=level+'%';
 
-// Klangschwelle
-const threshold=0.010-(Number($('sensitivity').value)/100)*0.0095;
-const isSound=rms>threshold;
+ // Empfindlichkeit & Grundschwelle
+ const threshold=0.010-(Number($('sensitivity').value)/100)*0.0095;
+ const isSound=rms>threshold;
 
-// Diagnosewerte
-$('audioDebug').textContent=
-  'Mikrofonpegel: '+rms.toFixed(5)+
-  ' | Schwelle: '+threshold.toFixed(5)+
-  ' | '+(isSound?'KLANG ERKANNT':'KEIN KLANG');
+ // NEU: Anschlag-Erkennung (plötzlicher Lautstärkeanstieg gegenüber dem letzten Frame)
+ const isOnset = isSound && (rms > prevRms * 1.45) && (now - lastOnsetAt > 140);
+ if(isOnset){
+  lastOnsetAt = now;
+  // Ein Anschlag gibt dem Scrollen einen Schub (abhängig vom eingestellten Tempo-Regler)
+  scrollVelocity = Number($('speed').value) * 2.2;
+ }
+ prevRms = rms * 0.85 + prevRms * 0.15; // Geglätteter Vergleichswert
+
+ // Diagnosewerte
+ $('audioDebug').textContent=
+  'Pegel: '+rms.toFixed(4)+
+  ' | Schwelle: '+threshold.toFixed(4)+
+  (isOnset ? ' | ⚡ ANSCHLAG!' : (isSound ? ' | Klang' : ' | Stille'));
+
  if(isSound){silenceStartedAt=0;if(!soundOn){soundOn=true;soundStartedAt=now;}}
  else if(soundOn){if(!silenceStartedAt)silenceStartedAt=now;if(now-silenceStartedAt>650)soundOn=false;}
  if(!isSound)melodyArmed=true;
+
  if(soundOn){
+  // Tonhöhenerkennung (für den Melodiemodus beibehalten)
   const pitch=detectPitch(buf,audioCtx.sampleRate);
   if(pitch){
    const note=noteFromFrequency(pitch.freq);
    $('pitchValue').textContent=note.note;
-   $('pitchMeta').textContent=pitch.freq.toFixed(1)+' Hz · '+Math.round(pitch.confidence*100)+'% Sicherheit · '+(note.cents>=0?'+':'')+note.cents+' Cent';
+   $('pitchMeta').textContent=pitch.freq.toFixed(1)+' Hz · '+Math.round(pitch.confidence*100)+'% · '+(note.cents>=0?'+':'')+note.cents+' Cent';
    if(note.note!==lastNoteName&&now-lastNoteAt>140){
     lastNoteName=note.note;lastNoteAt=now;noteHistory.unshift(note.note);noteHistory=noteHistory.slice(0,12);
     $('pitchHistory').innerHTML=noteHistory.map(x=>'<span>'+x+'</span>').join('');
@@ -407,11 +420,22 @@ $('audioDebug').textContent=
     }else viewer.scrollTop+=Math.max(70,viewer.clientHeight*.18);
    }
   }
+
+  // Scroll-Logik
   if(isMelodyMode()){
    $('soundState').textContent=scrollPaused?'Ton erkannt · Scrollen pausiert.':'🎵 Ton erkannt · Folge der Melodie.';
-  }else $('soundState').textContent=scrollPaused?'Klang erkannt · Scrollen pausiert.':'🎵 Klang erkannt · Noten scrollen.';
-  if(!scrollPaused&&!isMelodyMode())viewer.scrollTop+=Number($('speed').value)*dt;
+  }else{
+   $('soundState').textContent=scrollPaused?'Klang erkannt · Scrollen pausiert.':'🎹 Spiel erkannt · Scrollt im Takt deiner Anschläge.';
+   if(!scrollPaused){
+    // Grundbewegung + Schub durch Anschläge
+    const baseSpeed = Number($('speed').value) * 0.35;
+    viewer.scrollTop += (baseSpeed + scrollVelocity) * dt;
+    // Schub sanft abbremsen (Ausgleiten)
+    scrollVelocity *= Math.pow(0.08, dt);
+   }
+  }
  }else{
+  scrollVelocity = 0;
   $('soundState').textContent='Warte auf Musik … Bei Stille hält das Scrollen an.';
  }
  updatePageLabel();
