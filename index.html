@@ -90,14 +90,17 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
    <option value="sound">Klanggesteuertes Scrollen (bisher)</option>
    <option value="melody">Einstimmige Melodie folgen</option>
   </select>
+  <label class="filebtn" for="musicXmlFile">＋ MusicXML-Partitur importieren</label>
+  <input id="musicXmlFile" type="file" accept=".musicxml,.xml,application/vnd.recordare.musicxml+xml,application/xml,text/xml">
+  <div class="muted" id="musicXmlStatus">Optional: .musicxml oder unkomprimierte .xml-Datei laden.</div>
   <label for="melodyInput">Melodie eingeben</label>
   <input id="melodyInput" type="text" inputmode="text" autocomplete="off" spellcheck="false" value="C4 D4 E4 F4 G4" aria-describedby="melodyHelp">
   <div class="row"><button id="loadMelodyBtn" type="button">Melodie prüfen</button><button id="resetMelodyBtn" type="button">Zurücksetzen</button></div>
   <div class="expected" id="expectedNote">Noch keine Melodie</div>
   <div class="pitchmeta" id="followStatus">Tonfolge z. B. als C4 D4 E4 eingeben.</div>
-  <div class="note" id="melodyHelp">Akzeptiert: C4, F♯3 oder Bb4; Leerzeichen oder Kommas trennen die Töne. Jeder passend gehaltene Einzelton bewegt die Anzeige einen kleinen Schritt weiter.</div>
+  <div class="note" id="melodyHelp">MusicXML ist empfohlen: SmartSheet liest daraus die erste Stimme ohne Akkordtöne. Alternativ: C4, F♯3 oder Bb4 manuell eingeben. Jeder passend gehaltene Einzelton bewegt die Anzeige einen kleinen Schritt weiter.</div>
  </div>
- <div class="warning"><b>Bitte beachten:</b> Im Klangmodus reagiert das Scrollen auf den Klang deines Instruments und hält bei längerer Stille an. Im Melodiemodus prüft SmartSheet nur eine manuell eingegebene, einstimmige Tonfolge. Die App liest keine Noten aus dem PDF und erkennt weder Akkorde noch eine exakte Taktposition.</div>
+ <div class="warning"><b>Bitte beachten:</b> Im Klangmodus reagiert das Scrollen auf den Klang deines Instruments und hält bei längerer Stille an. Im Melodiemodus nutzt SmartSheet entweder eine manuelle Tonfolge oder die erste Stimme einer MusicXML-Datei. Die App liest keine Noten aus dem PDF und erkennt weder Akkorde noch eine exakte Taktposition.</div>
  <div class="note">Tipp: Stelle das iPad so auf, dass das Mikrofon dein Klavier gut hört. Bei sehr leisen Tönen die Empfindlichkeit erhöhen (Regler nach links); bei Raumgeräuschen verringern (Regler nach rechts).</div>
 </section>
 <section class="viewer" id="viewer">
@@ -106,7 +109,7 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
 </section>
 </main>
 <footer>
-SmartSheet 0.4 ist ein erster spielbarer Prototyp: PDF-Anzeige, Mikrofon-Klangerkennung, experimentelle Tonhöhenschätzung und klangabhängiges Scrollen. Der zusätzliche Melodiemodus gleicht eine manuell eingegebene, einstimmige Tonfolge Note für Note ab und bewegt die Anzeige pro bestätigtem Ton weiter. Es ist noch kein vollständiges „Score Following“: Die App liest keine Noten aus dem PDF, erkennt keine Akkorde und kennt keine exakte Taktposition. Mikrofonzugriff funktioniert nur über eine sichere HTTPS-Adresse (oder eine geeignete lokale Entwicklungsumgebung). Die PDF-Verarbeitung erfolgt im Browser; die Datei wird von diesem Prototyp nicht hochgeladen.
+SmartSheet 0.5 ist ein erster spielbarer Prototyp: PDF-Anzeige, Mikrofon-Klangerkennung, experimentelle Tonhöhenschätzung und klangabhängiges Scrollen. Der Melodiemodus importiert eine unkomprimierte MusicXML-Partitur und gleicht deren erste Stimme Note für Note ab; alternativ ist eine manuelle Tonfolge möglich. Es ist noch kein vollständiges „Score Following“: Die App liest keine Noten aus dem PDF, erkennt keine Akkorde und kennt keine exakte Taktposition. Mikrofonzugriff funktioniert nur über eine sichere HTTPS-Adresse (oder eine geeignete lokale Entwicklungsumgebung). Die PDF- und MusicXML-Verarbeitung erfolgt im Browser; die Dateien werden von diesem Prototyp nicht hochgeladen.
 </footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
@@ -116,7 +119,7 @@ const pdfInput=$('pdfFile'), pages=$('pages'), viewer=$('viewer');
 let audioCtx=null, analyser=null, stream=null, raf=0, lastFrame=0, isLive=false, pdfDoc=null;
 let scrollPaused=false, soundOn=false, soundStartedAt=0, silenceStartedAt=0;
 let lastNoteName='',lastNoteAt=0,noteHistory=[];
-let melody=[],melodyIndex=0,lastCandidateMidi=null,candidateSince=0,lastAcceptedAt=0,melodyArmed=true;
+let melody=[],melodyIndex=0,lastCandidateMidi=null,candidateSince=0,lastAcceptedAt=0,melodyArmed=true,melodySource='';
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 $('speed').addEventListener('input',e=>$('speedVal').textContent=e.target.value);
 $('sensitivity').addEventListener('input',e=>$('sensVal').textContent=e.target.value);
@@ -174,6 +177,34 @@ function parseMelody(text){
   return {midi,label:noteLabel(midi)};
  });
 }
+function xmlText(parent,tag){
+ const node=parent.getElementsByTagName(tag)[0];
+ return node?node.textContent.trim():'';
+}
+function parseMusicXml(text){
+ const xml=new DOMParser().parseFromString(text,'application/xml');
+ if(xml.getElementsByTagName('parsererror').length)throw new Error('Die MusicXML-Datei konnte nicht gelesen werden.');
+ const part=xml.getElementsByTagName('part')[0];
+ if(!part)throw new Error('Keine Partitur-Stimme in der MusicXML-Datei gefunden.');
+ const notes=Array.from(part.getElementsByTagName('note'));
+ const first=notes.find(note=>!note.getElementsByTagName('rest').length&&!note.getElementsByTagName('chord').length&&xmlText(note,'step'));
+ if(!first)throw new Error('In der ersten Stimme wurden keine spielbaren Töne gefunden.');
+ const voice=xmlText(first,'voice')||'1';
+ const result=[];
+ for(const note of notes){
+  if(note.getElementsByTagName('rest').length||note.getElementsByTagName('chord').length)continue;
+  if((xmlText(note,'voice')||'1')!==voice)continue;
+  const step=xmlText(note,'step').toUpperCase(),octave=Number(xmlText(note,'octave'));
+  const base={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[step];
+  const alter=Number(xmlText(note,'alter')||0);
+  if(base===undefined||!Number.isInteger(octave)||!Number.isInteger(alter))continue;
+  const midi=(octave+1)*12+base+alter;
+  if(midi>=21&&midi<=108)result.push({midi,label:noteLabel(midi)});
+  if(result.length>1500)throw new Error('Diese Stimme hat mehr als 1.500 Töne und ist für den Browser-MVP zu groß.');
+ }
+ if(!result.length)throw new Error('Die erste Stimme enthält keine Töne im Klavierbereich (A0–C8).');
+ return {notes:result,voice};
+}
 function noteLabel(midi){
  const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
  return names[((midi%12)+12)%12]+(Math.floor(midi/12)-1);
@@ -185,10 +216,13 @@ function renderFollowStatus(message,kind){
  $('expectedNote').className='expected '+(kind||'');
  $('followStatus').textContent=message;
 }
+function setMelody(notes,source){
+ melody=notes;melodyIndex=0;lastCandidateMidi=null;candidateSince=0;lastAcceptedAt=0;melodyArmed=true;melodySource=source;
+ renderFollowStatus('Bereit: Ton 1 von '+melody.length+' · Quelle: '+source+'. Starte danach das Mikrofon.','');
+}
 function loadMelody(){
  try{
-  melody=parseMelody($('melodyInput').value);melodyIndex=0;lastCandidateMidi=null;candidateSince=0;lastAcceptedAt=0;melodyArmed=true;
-  renderFollowStatus('Bereit: Ton 1 von '+melody.length+'. Starte danach das Mikrofon.','');
+  setMelody(parseMelody($('melodyInput').value),'manuelle Tonfolge');
  }catch(err){
   melody=[];melodyIndex=0;$('expectedNote').textContent='Melodie prüfen';$('expectedNote').className='expected mismatch';$('followStatus').textContent=err.message;
  }
@@ -196,8 +230,20 @@ function loadMelody(){
 function resetMelody(){
  if(!melody.length){loadMelody();return;}
  melodyIndex=0;lastCandidateMidi=null;candidateSince=0;lastAcceptedAt=0;melodyArmed=true;
- renderFollowStatus('Zurück auf Ton 1 von '+melody.length+'.','');
+ renderFollowStatus('Zurück auf Ton 1 von '+melody.length+' · Quelle: '+melodySource+'.','');
 }
+$('musicXmlFile').addEventListener('change',async e=>{
+ const file=e.target.files&&e.target.files[0];if(!file)return;
+ $('musicXmlStatus').textContent=file.name+' · wird gelesen …';
+ try{
+  const parsed=parseMusicXml(await file.text());
+  setMelody(parsed.notes,file.name+' · Stimme '+parsed.voice);
+  $('musicXmlStatus').textContent=file.name+' · '+parsed.notes.length+' Einzelnoten aus Stimme '+parsed.voice+' importiert.';
+  $('followMode').value='melody';
+ }catch(err){
+  $('musicXmlStatus').textContent='MusicXML-Import fehlgeschlagen: '+err.message;
+ }
+});
 function observeMelodyNote(note,now){
  if(!melody.length){renderFollowStatus('Bitte zuerst die Melodie prüfen.','mismatch');return false;}
  const expected=melody[melodyIndex];
