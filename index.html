@@ -34,6 +34,8 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .expected{font-size:22px;font-weight:800;min-height:27px;margin:4px 0}.match{color:var(--green)}.mismatch{color:#ffd27a}
 .viewer{height:calc(100vh - 112px);min-height:540px;overflow:auto;background:#202a3d;border:1px solid var(--line);border-radius:18px;padding:13px;scroll-behavior:auto;overscroll-behavior:contain}
 #pages{display:flex;flex-direction:column;align-items:center;gap:14px}
+#musicScore{display:none;width:100%;min-height:100%;background:#fff;color:#111;padding:12px}
+#musicScore svg{max-width:100%;height:auto}
 canvas{display:block;max-width:100%;height:auto;background:white;box-shadow:0 8px 25px #0005}
 .empty{min-height:55vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px;color:var(--muted)}
 .pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#26344f;color:#cbd5ff;font-size:11px;font-weight:700}
@@ -106,20 +108,23 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
 <section class="viewer" id="viewer">
  <div id="empty" class="empty"><div><div style="font-size:44px;margin-bottom:12px">♫</div><b>Deine Noten erscheinen hier</b><p class="muted">Wähle links eine PDF-Datei aus deiner Dateien-App.</p></div></div>
  <div id="pages"></div>
+ <div id="musicScore" aria-label="Gerenderte MusicXML-Partitur"></div>
 </section>
 </main>
 <footer>
-SmartSheet 0.5 ist ein erster spielbarer Prototyp: PDF-Anzeige, Mikrofon-Klangerkennung, experimentelle Tonhöhenschätzung und klangabhängiges Scrollen. Der Melodiemodus importiert eine unkomprimierte MusicXML-Partitur und gleicht deren erste Stimme Note für Note ab; alternativ ist eine manuelle Tonfolge möglich. Es ist noch kein vollständiges „Score Following“: Die App liest keine Noten aus dem PDF, erkennt keine Akkorde und kennt keine exakte Taktposition. Mikrofonzugriff funktioniert nur über eine sichere HTTPS-Adresse (oder eine geeignete lokale Entwicklungsumgebung). Die PDF- und MusicXML-Verarbeitung erfolgt im Browser; die Dateien werden von diesem Prototyp nicht hochgeladen.
+SmartSheet 0.6 ist ein erster spielbarer Prototyp: PDF-Anzeige, Mikrofon-Klangerkennung, experimentelle Tonhöhenschätzung und klangabhängiges Scrollen. Der Melodiemodus importiert eine unkomprimierte MusicXML-Partitur, zeigt sie direkt an und führt einen Cursor in ihrer ersten Stimme Note für Note weiter; alternativ ist eine manuelle Tonfolge möglich. Es ist noch kein vollständiges „Score Following“: Die App liest keine Noten aus dem PDF, erkennt keine Akkorde und kennt keine exakte Taktposition. Mikrofonzugriff funktioniert nur über eine sichere HTTPS-Adresse (oder eine geeignete lokale Entwicklungsumgebung). Die PDF- und MusicXML-Verarbeitung erfolgt im Browser; die Dateien werden von diesem Prototyp nicht hochgeladen.
 </footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@2.3.1/build/opensheetmusicdisplay.min.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const pdfInput=$('pdfFile'), pages=$('pages'), viewer=$('viewer');
+const pdfInput=$('pdfFile'), pages=$('pages'), viewer=$('viewer'), musicScore=$('musicScore');
 let audioCtx=null, analyser=null, stream=null, raf=0, lastFrame=0, isLive=false, pdfDoc=null;
 let scrollPaused=false, soundOn=false, soundStartedAt=0, silenceStartedAt=0;
 let lastNoteName='',lastNoteAt=0,noteHistory=[];
 let melody=[],melodyIndex=0,lastCandidateMidi=null,candidateSince=0,lastAcceptedAt=0,melodyArmed=true,melodySource='';
+let osmd=null,scoreCursorReady=false;
 if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 $('speed').addEventListener('input',e=>$('speedVal').textContent=e.target.value);
 $('sensitivity').addEventListener('input',e=>$('sensVal').textContent=e.target.value);
@@ -132,7 +137,7 @@ pdfInput.addEventListener('change',async e=>{
   if(pdfDoc){await pdfDoc.destroy();pdfDoc=null;}
   const bytes=await file.arrayBuffer();
   pdfDoc=await pdfjsLib.getDocument({data:bytes}).promise;
-  pages.innerHTML='';$('empty').style.display='none';
+  pages.innerHTML='';pages.style.display='flex';musicScore.style.display='none';scoreCursorReady=false;$('empty').style.display='none';
   const maxW=Math.max(280,Math.min(viewer.clientWidth-30,1050));
   for(let n=1;n<=pdfDoc.numPages;n++){
    const page=await pdfDoc.getPage(n);
@@ -205,6 +210,35 @@ function parseMusicXml(text){
  if(!result.length)throw new Error('Die erste Stimme enthält keine Töne im Klavierbereich (A0–C8).');
  return {notes:result,voice};
 }
+function osmdNoteMidi(note){
+ try{return parseMelody(note.Pitch.ToStringShort())[0].midi;}catch(_){return null;}
+}
+function cursorHasMidi(midi){
+ return osmd&&osmd.cursor&&osmd.cursor.NotesUnderCursor().some(note=>osmdNoteMidi(note)===midi);
+}
+function scrollCursorIntoView(){
+ if(!osmd||!osmd.cursor||!osmd.cursor.cursorElement)return;
+ const cursorRect=osmd.cursor.cursorElement.getBoundingClientRect(),viewerRect=viewer.getBoundingClientRect();
+ if(cursorRect.top<viewerRect.top+24||cursorRect.bottom>viewerRect.bottom-24){
+  viewer.scrollBy({top:cursorRect.top-viewerRect.top-viewer.clientHeight*.38,behavior:'smooth'});
+ }
+}
+function moveCursorToMidi(midi,advance){
+ if(!scoreCursorReady||!osmd||!osmd.cursor)return false;
+ if(advance)osmd.cursor.next();
+ for(let attempts=0;attempts<512;attempts++){
+  if(cursorHasMidi(midi)){osmd.cursor.show();requestAnimationFrame(scrollCursorIntoView);return true;}
+  osmd.cursor.next();
+ }
+ return false;
+}
+async function renderMusicXmlScore(text){
+ const OSMD=window.opensheetmusicdisplay&&window.opensheetmusicdisplay.OpenSheetMusicDisplay;
+ if(!OSMD)throw new Error('Die MusicXML-Anzeige konnte nicht geladen werden. Bitte Internetverbindung prüfen.');
+ musicScore.innerHTML='';pages.style.display='none';$('empty').style.display='none';musicScore.style.display='block';viewer.scrollTop=0;
+ osmd=new OSMD(musicScore,{autoResize:true,followCursor:false,drawTitle:true,drawSubtitle:true,drawComposer:true,disableCursor:false});
+ await osmd.load(text);osmd.render();osmd.cursor.reset();osmd.cursor.show();scoreCursorReady=true;
+}
 function noteLabel(midi){
  const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
  return names[((midi%12)+12)%12]+(Math.floor(midi/12)-1);
@@ -230,14 +264,17 @@ function loadMelody(){
 function resetMelody(){
  if(!melody.length){loadMelody();return;}
  melodyIndex=0;lastCandidateMidi=null;candidateSince=0;lastAcceptedAt=0;melodyArmed=true;
+ if(scoreCursorReady&&osmd&&melody[0]){osmd.cursor.reset();moveCursorToMidi(melody[0].midi,false);}
  renderFollowStatus('Zurück auf Ton 1 von '+melody.length+' · Quelle: '+melodySource+'.','');
 }
 $('musicXmlFile').addEventListener('change',async e=>{
  const file=e.target.files&&e.target.files[0];if(!file)return;
  $('musicXmlStatus').textContent=file.name+' · wird gelesen …';
  try{
-  const parsed=parseMusicXml(await file.text());
+  const text=await file.text(),parsed=parseMusicXml(text);
+  await renderMusicXmlScore(text);
   setMelody(parsed.notes,file.name+' · Stimme '+parsed.voice);
+  if(!moveCursorToMidi(parsed.notes[0].midi,false))throw new Error('Der Notencursor konnte nicht auf die erste Melodienote gesetzt werden.');
   $('musicXmlStatus').textContent=file.name+' · '+parsed.notes.length+' Einzelnoten aus Stimme '+parsed.voice+' importiert.';
   $('followMode').value='melody';
  }catch(err){
@@ -347,9 +384,10 @@ $('audioDebug').textContent=
     $('pitchHistory').innerHTML=noteHistory.map(x=>'<span>'+x+'</span>').join('');
    }
    if(!scrollPaused&&isMelodyMode()&&observeMelodyNote(note,now)){
-    // Der MVP kennt keine Taktgeometrie im PDF. Ein bestätigter Einzelton löst daher
-    // nur einen kleinen, nachvollziehbaren Schritt aus statt eines Dauerscrollens.
-    viewer.scrollTop+=Math.max(70,viewer.clientHeight*.18);
+    if(scoreCursorReady){
+     const next=melody[melodyIndex];
+     if(next&&!moveCursorToMidi(next.midi,true))$('followStatus').textContent='Der Cursor konnte die nächste erwartete Note nicht finden.';
+    }else viewer.scrollTop+=Math.max(70,viewer.clientHeight*.18);
    }
   }
   if(isMelodyMode()){
