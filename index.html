@@ -37,6 +37,10 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 #musicScore{display:none;width:100%;min-height:100%;background:#fff;color:#111;padding:12px}
 #musicScore svg{max-width:100%;height:auto}
 canvas{display:block;max-width:100%;height:auto;background:white;box-shadow:0 8px 25px #0005}
+.page-wrap{position:relative;display:inline-block;max-width:100%;cursor:crosshair}
+.marker-line{position:absolute;left:0;right:0;height:2px;background:rgba(154,168,255,0.7);pointer-events:none;transform:translateY(-50%)}
+.marker-badge{position:absolute;left:8px;top:-12px;background:#9aa8ff;color:#10162b;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px;cursor:pointer;pointer-events:auto;box-shadow:0 2px 6px #0006}
+.marker-badge.active{background:#57d6a0}
 .empty{min-height:55vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px;color:var(--muted)}
 .pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#26344f;color:#cbd5ff;font-size:11px;font-weight:700}
 .note{font-size:11px;color:var(--muted);margin-top:12px;line-height:1.5}
@@ -50,7 +54,7 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
 <body>
 <header>
  <div><div class="brand">♪ <span>Smart</span>Sheet</div><div class="sub">Automatischer Noten-Scroller für Klavier & Keyboard</div></div>
- <span class="pill">MVP 0.7.3</span>
+ <span class="pill">MVP 0.7.4</span>
 </header>
 <main>
 <section class="panel">
@@ -77,7 +81,14 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
  <div class="meter"><div id="level"></div></div>
  <div id="audioDebug" class="muted" style="font-size:11px;margin-top:8px">Messwerte erscheinen nach Start.</div>
  <div id="soundState" class="muted">PDF laden und auf Start tippen.</div>
-
+<div class="pitchbox">
+  <div class="pitchlabel">Zeilen-Sprungmarken (PDF)</div>
+  <div class="pitchmeta" id="markerInfo" style="margin:6px 0">Tippe auf eine Notenzeile im PDF, um einen Marker zu setzen.</div>
+  <div class="row">
+   <button id="nextMarkerBtn" class="good" type="button">↓ Nächste Zeile</button>
+   <button id="clearMarkersBtn" type="button">Alle löschen</button>
+  </div>
+ </div>
  <div class="pitchbox">
   <div class="pitchlabel">Erkannte Tonhöhe (experimentell)</div>
   <div class="pitchvalue" id="pitchValue">—</div>
@@ -120,6 +131,7 @@ SmartSheet 0.7 ist ein erster spielbarer Prototyp: PDF-Anzeige, Mikrofon-Klanger
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+let lineMarkers=[], activeMarkerIdx=-1;
 const pdfInput=$('pdfFile'), pages=$('pages'), viewer=$('viewer'), musicScore=$('musicScore');
 let audioCtx=null, analyser=null, stream=null, raf=0, lastFrame=0, isLive=false, pdfDoc=null;
 let scrollPaused=false, soundOn=false, soundStartedAt=0, silenceStartedAt=0;
@@ -140,6 +152,7 @@ pdfInput.addEventListener('change',async e=>{
   const bytes=await file.arrayBuffer();
   pdfDoc=await pdfjsLib.getDocument({data:bytes}).promise;
   pages.innerHTML='';pages.style.display='flex';musicScore.style.display='none';scoreCursorReady=false;$('empty').style.display='none';
+  lineMarkers=[]; activeMarkerIdx=-1; refreshMarkers();
   const maxW=Math.max(280,Math.min(viewer.clientWidth-30,1050));
   for(let n=1;n<=pdfDoc.numPages;n++){
    const page=await pdfDoc.getPage(n);
@@ -150,8 +163,16 @@ pdfInput.addEventListener('change',async e=>{
    const dpr=Math.min(window.devicePixelRatio||1,2);
    canvas.width=Math.floor(viewport.width*dpr);canvas.height=Math.floor(viewport.height*dpr);
    canvas.style.width=viewport.width+'px';canvas.style.height=viewport.height+'px';
-   canvas.setAttribute('aria-label','Notenseite '+n);
-   pages.appendChild(canvas);
+   const wrap=document.createElement('div');
+   wrap.className='page-wrap';
+   wrap.appendChild(canvas);
+   pages.appendChild(wrap);
+
+   wrap.addEventListener('click',ev=>{
+    if(ev.target.classList.contains('marker-badge'))return;
+    const rect=wrap.getBoundingClientRect();
+    addLineMarker(wrap,(ev.clientY-rect.top)/rect.height);
+   });
    await page.render({canvasContext:canvas.getContext('2d'),viewport,transform:dpr===1?null:[dpr,0,0,dpr,0,0]}).promise;
   }
   $('fileName').textContent=file.name;
@@ -466,10 +487,63 @@ $('followMode').addEventListener('change',()=>{
  if(!isMelodyMode())$('followStatus').textContent='Klanggesteuertes Scrollen ist aktiv; die Melodie bleibt für später gespeichert.';
 });
 $('melodyInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();loadMelody();}});
-$('topBtn').addEventListener('click',()=>{viewer.scrollTop=0;updatePageLabel();});
+$('topBtn').addEventListener('click',()=>{viewer.scrollTop=0;activeMarkerIdx=-1;refreshMarkers();updatePageLabel();});
 viewer.addEventListener('scroll',updatePageLabel,{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&isLive)stop();});
 window.addEventListener('resize',()=>{if(pdfDoc)$('soundState').textContent='Für eine optimale Darstellung PDF nach einer Größenänderung erneut laden.';});
+ function addLineMarker(wrap,relY){
+ const line=document.createElement('div');
+ line.className='marker-line';
+ line.style.top=(relY*100)+'%';
+
+ const badge=document.createElement('span');
+ badge.className='marker-badge';
+ line.appendChild(badge);
+ wrap.appendChild(line);
+
+ const marker={wrap,relY,line,badge};
+ badge.addEventListener('click',ev=>{
+  ev.stopPropagation();
+  line.remove();
+  lineMarkers=lineMarkers.filter(m=>m!==marker);
+  refreshMarkers();
+ });
+
+ lineMarkers.push(marker);
+ lineMarkers.sort((a,b)=>(a.wrap.offsetTop+a.relY*a.wrap.offsetHeight)-(b.wrap.offsetTop+b.relY*b.wrap.offsetHeight));
+ refreshMarkers();
+}
+
+function refreshMarkers(){
+ lineMarkers.forEach((m,i)=>{
+  m.badge.textContent='Zeile '+(i+1)+' ×';
+  m.badge.classList.toggle('active',i===activeMarkerIdx);
+ });
+ $('markerInfo').textContent=lineMarkers.length
+  ? lineMarkers.length+' Zeilen markiert (Aktiv: '+(activeMarkerIdx>=0?'Zeile '+(activeMarkerIdx+1):'Start')+')'
+  : 'Tippe auf eine Notenzeile im PDF, um einen Marker zu setzen.';
+}
+
+function jumpToNextMarker(){
+ if(!lineMarkers.length){
+  viewer.scrollBy({top:viewer.clientHeight*0.35,behavior:'smooth'});
+  return;
+ }
+ activeMarkerIdx=(activeMarkerIdx+1)%lineMarkers.length;
+ const m=lineMarkers[activeMarkerIdx];
+ const targetY=m.wrap.offsetTop+(m.relY*m.wrap.offsetHeight)-50;
+ viewer.scrollTo({top:Math.max(0,targetY),behavior:'smooth'});
+ refreshMarkers();
+}
+
+$('nextMarkerBtn').addEventListener('click',jumpToNextMarker);
+$('clearMarkersBtn').addEventListener('click',()=>{
+ lineMarkers.forEach(m=>m.line.remove());
+ lineMarkers=[];activeMarkerIdx=-1;refreshMarkers();
+});
+document.addEventListener('keydown',e=>{
+ if(e.code==='Space'&&document.activeElement.tagName!=='INPUT'){e.preventDefault();jumpToNextMarker();}
+});
 </script>
 </body>
 </html>
