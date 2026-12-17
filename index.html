@@ -54,7 +54,7 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 22px;color:var(--muted);fon
 <body>
 <header>
  <div><div class="brand">♪ <span>Smart</span>Sheet</div><div class="sub">Automatischer Noten-Scroller für Klavier & Keyboard</div></div>
- <span class="pill">MVP 0.7.5.2</span>
+ <span class="pill">MVP 0.7.5.3</span>
 </header>
 <main>
 <section class="panel">
@@ -476,11 +476,9 @@ function loop(t){
    $('soundState').textContent=scrollPaused?'Ton erkannt · Scrollen pausiert.':'🎵 Ton erkannt · Folge der Melodie.';
   }else{
    $('soundState').textContent=scrollPaused?'Klang erkannt · Scrollen pausiert.':'🎹 Spiel erkannt · Scrollt im Takt deiner Anschläge.';
-   if(!scrollPaused){
-    // Grundbewegung + Schub durch Anschläge
+    if(!scrollPaused && lineMarkers.length === 0){
     const baseSpeed = Number($('speed').value) * 0.35;
     viewer.scrollTop += (baseSpeed + scrollVelocity) * dt;
-    // Schub sanft abbremsen (Ausgleiten)
     scrollVelocity *= Math.pow(0.08, dt);
    }
   }
@@ -556,7 +554,7 @@ function jumpToNextMarker(){
  activeMarkerIdx=(activeMarkerIdx+1)%lineMarkers.length;
  const m=lineMarkers[activeMarkerIdx];
  const targetY=m.wrap.offsetTop+(m.relY*m.wrap.offsetHeight)-50;
- viewer.scrollTo({top:Math.max(0,targetY),behavior:'smooth'});
+ viewer.scrollTop = Math.max(0, targetY);
  refreshMarkers();
 }
 
