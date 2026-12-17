@@ -415,7 +415,7 @@ function loop(t){
 const sens=Number($('sensitivity').value)/100;
 const threshold=0.015 * Math.pow(1 - sens, 2) + 0.0003;
 const isSound=rms>threshold;
- const isOnset = isSound && (rms > prevRms * 1.45) && (now - lastOnsetAt > 140);
+const isOnset = isSound && (!soundOn || rms > prevRms * 1.18) && (now - lastOnsetAt > 180);
  if(isOnset){
   lastOnsetAt = now;
   scrollVelocity = Number($('speed').value) * 2.2;
